@@ -55,3 +55,28 @@ Import the same GitHub repository as a Vercel project:
   - `VITE_API_URL`: the Render API origin, for example `https://your-api.onrender.com` (no trailing `/api`)
 
 Vercel redeploys the frontend when the GitHub branch updates. The API remains hosted on Render.
+
+# Project Name 🚀
+
+A brief, punchy one-line description of what your project does and why it matters.
+
+**[🌐 Live Demo](https://your-live-link.vercel.app)** • **[Report a Bug](https://github.com/your-username/your-repo/issues)**
+
+![Project Preview](./screenshot.png)
+*(Tip: Take a screenshot of your homepage, save it as `screenshot.png` in your repo, and it will display right here!)*
+
+## ✨ Features
+- Responsive design across desktop and mobile
+- Smooth animations and modern UI
+- Interactive components (list 2–3 key highlights)
+
+## 🛠️ Tech Stack
+- **Frontend:** React, Vite, Framer Motion, Lucide React
+- **Styling:** CSS / Tailwind CSS
+- **Deployment:** Vercel / GitHub Pages
+
+## 🚀 Run Locally
+
+Clone the project:
+```bash
+git clone [https://github.com/your-username/your-repo.git](https://github.com/your-username/your-repo.git)
