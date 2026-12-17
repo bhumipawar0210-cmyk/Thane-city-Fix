@@ -1,6 +1,6 @@
 # ThaneFix
 
-ThaneFix lets people report and track civic issues in Thane. The frontend is React/Vite; the API is Express. Local data and uploaded images are stored outside source files.
+ThaneFix lets people report and track civic issues in Thane. The frontend is React/Vite; the API is Express. Local development uses persistent JSON storage. When `MONGO_URI` is set, the API uses MongoDB instead.
 
 ## Run locally
 
@@ -24,13 +24,34 @@ npm --prefix server run seed
 
 The seed command prints the generated admin password once. Local records are stored in `server/data/`; uploads are in `server/uploads/`.
 
-## Deploy as one Render web service
+## Deploy the frontend to Vercel and the API to Render
 
-1. Push this repository to GitHub and create a Render **Web Service** from it.
-2. Set the build command to `npm ci --prefix client && npm ci --prefix server && npm run build --prefix client`.
-3. Set the start command to `npm start`.
-4. For persistent user data and uploads, attach a persistent disk mounted at `/var/data`, then set:
-   - `THANEFIX_DATA_DIR=/var/data/thanefix`
-   - `UPLOADS_DIR=/var/data/uploads`
+### MongoDB Atlas
 
-The server serves the built frontend and API from the same URL. Without a persistent disk, data on most hosting instances can be lost when the service restarts or redeploys. The JSON store is intended for a single-instance demo, not production-scale traffic.
+Create a MongoDB Atlas cluster and database user. Add the Render service's outbound IPs to the Atlas network access list (or use `0.0.0.0/0` only if you accept that broader access). Keep the connection string private.
+
+### API on Render
+
+Create a **Web Service** from this repository:
+
+- Root directory: `server`
+- Build command: `npm ci`
+- Start command: `npm start`
+- Environment variables:
+  - `MONGO_URI`: the Atlas connection string
+  - `JWT_SECRET`: a long random secret
+
+Run `npm run seed` in the Render Shell if you want sample issues and an admin login. Uploaded images use the service filesystem; configure a persistent disk with `UPLOADS_DIR=/var/data/uploads` if image files must survive redeployments.
+
+### Frontend on Vercel
+
+Import the same GitHub repository as a Vercel project:
+
+- Root directory: `client`
+- Framework preset: Vite
+- Build command: `npm run build`
+- Output directory: `dist`
+- Environment variable:
+  - `VITE_API_URL`: the Render API origin, for example `https://your-api.onrender.com` (no trailing `/api`)
+
+Vercel redeploys the frontend when the GitHub branch updates. The API remains hosted on Render.

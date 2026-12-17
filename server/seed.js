@@ -1,6 +1,9 @@
 require('dotenv').config();
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
+const User = require('./models/user');
+const Issue = require('./models/issue');
 const { updateStore } = require('./store');
 
 const adminEmail = process.env.ADMIN_EMAIL || 'admin@thanefix.local';
@@ -18,9 +21,40 @@ const sampleIssues = [
   ['Water leakage near school', 'Pipeline burst near school entrance.', 'Water Leakage', 'Naupada', 'In Progress'],
 ];
 
-(async () => {
-  const passwordHash = await bcrypt.hash(adminPassword, 10);
-  const result = await updateStore((data) => {
+async function seedMongo(passwordHash) {
+  await mongoose.connect(process.env.MONGO_URI);
+  let admin = await User.findOne({ email: adminEmail.toLowerCase() });
+  const createdAdmin = !admin;
+  if (!admin) {
+    admin = await User.create({
+      name: 'ThaneFix Admin',
+      email: adminEmail.toLowerCase(),
+      password: passwordHash,
+      role: 'admin',
+    });
+  }
+
+  if (await Issue.countDocuments() === 0) {
+    await Issue.insertMany(sampleIssues.map(([title, description, category, area, status]) => ({
+      title,
+      description,
+      category,
+      area,
+      address: `${area}, Thane`,
+      status,
+      adminRemark: status === 'Resolved' ? 'Issue fixed by ward team.' : status === 'In Progress' ? 'Team assigned.' : '',
+      upvotes: [],
+      reportedBy: admin._id,
+    })));
+  }
+
+  const issueCount = await Issue.countDocuments();
+  await mongoose.disconnect();
+  return { createdAdmin, issueCount };
+}
+
+async function seedLocal(passwordHash) {
+  return updateStore((data) => {
     let admin = data.users.find((user) => user.email === adminEmail.toLowerCase());
     const createdAdmin = !admin;
     if (!admin) {
@@ -56,6 +90,13 @@ const sampleIssues = [
 
     return { createdAdmin, issueCount: data.issues.length };
   });
+}
+
+(async () => {
+  const passwordHash = await bcrypt.hash(adminPassword, 10);
+  const result = process.env.MONGO_URI
+    ? await seedMongo(passwordHash)
+    : await seedLocal(passwordHash);
 
   if (result.createdAdmin) {
     console.log(`Admin login: ${adminEmail.toLowerCase()} / ${adminPassword}`);

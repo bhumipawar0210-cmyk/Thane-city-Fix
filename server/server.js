@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const mongoose = require('mongoose');
 const path = require('path');
 const fs = require('fs');
 
@@ -32,4 +33,19 @@ app.use((err, req, res, next) => {
 });
 
 const port = process.env.PORT || 5000;
-app.listen(port, () => console.log(`Server running on port ${port} with local persistent storage`));
+
+async function startServer() {
+  if (process.env.MONGO_URI) {
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log('MongoDB connected');
+  } else {
+    console.log('MONGO_URI not set; using local JSON storage');
+  }
+
+  app.listen(port, () => console.log(`Server running on port ${port}`));
+}
+
+startServer().catch((error) => {
+  console.error('Server startup failed:', error);
+  process.exitCode = 1;
+});

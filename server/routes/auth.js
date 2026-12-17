@@ -1,8 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const crypto = require('crypto');
-const { getJwtSecret, readStore, updateStore } = require('../store');
+const { findUserByEmail, getJwtSecret, registerUser } = require('../store');
 
 const router = express.Router();
 
@@ -20,19 +19,7 @@ router.post('/register', async (req, res) => {
       bcrypt.hash(password, 10),
       getJwtSecret(),
     ]);
-    const result = await updateStore((data) => {
-      if (data.users.some((user) => user.email === email)) return { duplicate: true };
-      const user = {
-        _id: crypto.randomUUID(),
-        name,
-        email,
-        password: passwordHash,
-        role: 'citizen',
-        createdAt: new Date().toISOString(),
-      };
-      data.users.push(user);
-      return { user };
-    });
+    const result = await registerUser({ name, email, password: passwordHash });
 
     if (result.duplicate) {
       return res.status(409).json({ message: 'An account with this email already exists.' });
@@ -58,8 +45,7 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    const [data, secret] = await Promise.all([readStore(), getJwtSecret()]);
-    const user = data.users.find((candidate) => candidate.email === email);
+    const [user, secret] = await Promise.all([findUserByEmail(email), getJwtSecret()]);
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ message: 'Invalid email or password.' });
     }

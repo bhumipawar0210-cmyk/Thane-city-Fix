@@ -1,9 +1,14 @@
 const express = require('express');
-const crypto = require('crypto');
 const path = require('path');
 const multer = require('multer');
 const { protect, adminOnly } = require('../middleware/auth');
-const { readStore, updateStore } = require('../store');
+const {
+  createIssue,
+  deleteIssue,
+  listIssues,
+  toggleIssueUpvote,
+  updateIssueStatus,
+} = require('../store');
 
 const router = express.Router();
 const categories = ['Pothole', 'Garbage', 'Water Leakage', 'Streetlight', 'Drainage', 'Other'];
@@ -15,16 +20,12 @@ const upload = multer({
 
 router.get('/', async (req, res, next) => {
   try {
-    const data = await readStore();
-    const search = typeof req.query.search === 'string' ? req.query.search.toLowerCase() : '';
-    const { category, status, area } = req.query;
-    const issues = data.issues
-      .filter((issue) => !search || issue.title.toLowerCase().includes(search))
-      .filter((issue) => !category || issue.category === category)
-      .filter((issue) => !status || issue.status === status)
-      .filter((issue) => !area || issue.area === area)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return res.json(issues);
+    return res.json(await listIssues({
+      search: typeof req.query.search === 'string' ? req.query.search : '',
+      category: typeof req.query.category === 'string' ? req.query.category : '',
+      status: typeof req.query.status === 'string' ? req.query.status : '',
+      area: typeof req.query.area === 'string' ? req.query.area : '',
+    }));
   } catch (error) {
     return next(error);
   }
@@ -40,28 +41,14 @@ router.post('/', protect, upload.single('image'), async (req, res, next) => {
       return res.status(400).json({ message: 'Enter a title, description, category, and area.' });
     }
 
-    const issue = await updateStore((data) => {
-      const reporter = data.users.find((user) => user._id === req.user.id);
-      if (!reporter) return null;
-
-      const created = {
-        _id: crypto.randomUUID(),
-        title,
-        description,
-        category,
-        area,
-        address: typeof req.body.address === 'string' ? req.body.address.trim() : '',
-        image: req.file ? req.file.filename : '',
-        status: 'Pending',
-        adminRemark: '',
-        upvotes: [],
-        reportedBy: { _id: reporter._id, name: reporter.name },
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      data.issues.push(created);
-      return created;
-    });
+    const issue = await createIssue({
+      title,
+      description,
+      category,
+      area,
+      address: typeof req.body.address === 'string' ? req.body.address.trim() : '',
+      image: req.file ? req.file.filename : '',
+    }, req.user.id);
 
     if (!issue) return res.status(401).json({ message: 'Please login again to report an issue.' });
     return res.status(201).json(issue);
@@ -72,15 +59,7 @@ router.post('/', protect, upload.single('image'), async (req, res, next) => {
 
 router.put('/:id/upvote', protect, async (req, res, next) => {
   try {
-    const issue = await updateStore((data) => {
-      const current = data.issues.find((item) => item._id === req.params.id);
-      if (!current) return null;
-      const userIndex = current.upvotes.indexOf(req.user.id);
-      if (userIndex === -1) current.upvotes.push(req.user.id);
-      else current.upvotes.splice(userIndex, 1);
-      current.updatedAt = new Date().toISOString();
-      return current;
-    });
+    const issue = await toggleIssueUpvote(req.params.id, req.user.id);
     if (!issue) return res.status(404).json({ message: 'Issue not found.' });
     return res.json(issue);
   } catch (error) {
@@ -93,14 +72,11 @@ router.put('/:id/status', protect, adminOnly, async (req, res, next) => {
     if (!statuses.includes(req.body.status)) {
       return res.status(400).json({ message: 'Choose a valid issue status.' });
     }
-    const issue = await updateStore((data) => {
-      const current = data.issues.find((item) => item._id === req.params.id);
-      if (!current) return null;
-      current.status = req.body.status;
-      current.adminRemark = typeof req.body.adminRemark === 'string' ? req.body.adminRemark.trim() : '';
-      current.updatedAt = new Date().toISOString();
-      return current;
-    });
+    const issue = await updateIssueStatus(
+      req.params.id,
+      req.body.status,
+      typeof req.body.adminRemark === 'string' ? req.body.adminRemark.trim() : ''
+    );
     if (!issue) return res.status(404).json({ message: 'Issue not found.' });
     return res.json(issue);
   } catch (error) {
@@ -110,12 +86,7 @@ router.put('/:id/status', protect, adminOnly, async (req, res, next) => {
 
 router.delete('/:id', protect, adminOnly, async (req, res, next) => {
   try {
-    const removed = await updateStore((data) => {
-      const index = data.issues.findIndex((issue) => issue._id === req.params.id);
-      if (index === -1) return false;
-      data.issues.splice(index, 1);
-      return true;
-    });
+    const removed = await deleteIssue(req.params.id);
     if (!removed) return res.status(404).json({ message: 'Issue not found.' });
     return res.json({ message: 'Issue deleted.' });
   } catch (error) {
